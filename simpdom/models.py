@@ -804,8 +804,22 @@ def joint_extraction_model_fn(features, labels, mode, params):
     logging.info("pred_ids.shape: %s", pred_ids.shape)
   # Predict for new sentences in target set.
   if mode == tf_estimator.ModeKeys.PREDICT:
-    reverse_vocab_tags = _index_table_from_file(params["tags"], 1)
-    pred_strings = reverse_vocab_tags.lookup(tf.strings.as_string(pred_ids))
+    # _index_table_from_file() builds a STRING->INT vocab table (forward
+    # lookup); using it here on tf.strings.as_string(pred_ids) looks up the
+    # textual id ("0", "1", ...) as if it were a tag name, which never
+    # matches so every prediction falls into the OOV bucket and returns a
+    # raw int64 misinterpreted as bytes downstream. We need the reverse
+    # (int id -> tag string) direction instead.
+    reverse_vocab_tags = tf.lookup.StaticHashTable(
+        tf.lookup.TextFileInitializer(
+            params["tags"],
+            key_dtype=tf.int64,
+            key_index=tf.lookup.TextFileIndex.LINE_NUMBER,
+            value_dtype=tf.string,
+            value_index=tf.lookup.TextFileIndex.WHOLE_LINE,
+            delimiter="\t"),
+        default_value="none")
+    pred_strings = reverse_vocab_tags.lookup(pred_ids)
     predictions = {
         "pred_ids": pred_ids,
         "tags": pred_strings,

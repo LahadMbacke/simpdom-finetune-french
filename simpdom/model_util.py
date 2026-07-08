@@ -275,8 +275,16 @@ def joint_generator_fn(json_file, goldmine_file, vertical, mode="all"):
             rand_int = random.randint(0, 100000)
             if rand_int >= FLAGS.none_cutoff:
               continue
-          node["goldmine_feats"] = list(
-              set(goldmine_features[node_index].get("goldmine", {})))
+          if node_index < len(goldmine_features):
+            node["goldmine_feats"] = list(
+                set(goldmine_features[node_index].get("goldmine", {})))
+          else:
+            # goldmine_data.zip (frozen snapshot from the original paper) and
+            # a freshly-run extract_xpaths.py don't always produce the exact
+            # same node count per page across library versions/years -- fall
+            # back to no features for the nodes past the end of the goldmine
+            # file rather than crashing. Harmless when --add_goldmine=false.
+            node["goldmine_feats"] = []
           node_list.append(node)
       parsed_data = joint_parse_fn(node_list, html_path, vertical)
       if parsed_data:
